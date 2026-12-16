@@ -102,15 +102,28 @@ export function QuickViewModal({
         </button>
 
         <div className="flex w-full shrink-0 flex-col bg-stone-50 p-3 md:w-1/2 md:p-6">
-          <div className="relative mb-2 aspect-[16/10] w-full overflow-hidden border border-stone-200 bg-stone-100 md:mb-3 md:aspect-[4/5]">
+          <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden border border-stone-200 bg-stone-100 md:mb-3 md:aspect-[4/5]">
             {product.images[selectedImage] || product.images[0] ? (
-              <Image
-                src={product.images[selectedImage] || product.images[0]}
-                alt={product.name}
-                fill
-                sizes="(max-width: 768px) 100vw, 50vw"
-                className="object-cover object-center"
-              />
+              <>
+                {/* The same photo, blown up and blurred, fills the empty sides
+                 * so the real one can be shown whole (object-contain) without
+                 * bare bars around it. */}
+                <Image
+                  src={product.images[selectedImage] || product.images[0]}
+                  alt=""
+                  aria-hidden
+                  fill
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  className="scale-125 object-cover blur-2xl opacity-70"
+                />
+                <Image
+                  src={product.images[selectedImage] || product.images[0]}
+                  alt={product.name}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  className="relative object-contain"
+                />
+              </>
             ) : null}
             {product.badge && (
               <div className="absolute top-3 left-3">
