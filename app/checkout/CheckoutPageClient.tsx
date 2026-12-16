@@ -476,11 +476,10 @@ export function CheckoutPageClient({
                     </div>
                     <div>
                       <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                        Postal code *
+                        Postal code (optional)
                       </label>
                       <input
                         type="text"
-                        required
                         placeholder="Postal code"
                         value={formData.zip}
                         onChange={(e) =>
