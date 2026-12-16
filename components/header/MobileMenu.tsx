@@ -54,6 +54,24 @@ export function MobileMenu({
               </button>
             </div>
 
+            {/* Sign in / register, right under the logo */}
+            <div className="grid shrink-0 grid-cols-2 gap-3 border-b hairline px-6 py-4">
+              <Link
+                href="/login"
+                onClick={onClose}
+                className="rounded-none bg-[var(--foreground)] text-[var(--background)] py-2.5 text-center text-[13px] font-semibold uppercase tracking-[0.14em] transition-opacity hover:opacity-90"
+              >
+                Login
+              </Link>
+              <Link
+                href="/signup"
+                onClick={onClose}
+                className="rounded-none border border-[var(--foreground)] text-[var(--foreground)] py-2.5 text-center text-[13px] font-semibold uppercase tracking-[0.14em] transition-colors hover:bg-[var(--foreground)] hover:text-[var(--background)]"
+              >
+                Register
+              </Link>
+            </div>
+
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {/* Large editorial nav links */}
               <nav className="flex flex-col items-start gap-6 px-6 py-8 text-left">
@@ -121,11 +139,11 @@ export function MobileMenu({
             {/* Bottom quiet info & account */}
             <div className="flex shrink-0 items-center border-t hairline p-6 text-xs uppercase tracking-widest text-stone-500">
               <Link
-                href="/login"
+                href="/track-order"
                 onClick={onClose}
                 className="font-medium text-[var(--foreground)] transition-opacity hover:opacity-75 link-underline"
               >
-                Sign In
+                Track order
               </Link>
             </div>
           </motion.div>
