@@ -51,7 +51,7 @@ export function MobileBottomNav() {
       <div aria-hidden className="h-[62px] lg:hidden" />
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-40 border-t hairline bg-[var(--background)] pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t hairline bg-[var(--background)] pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_28px_-6px_rgba(0,0,0,0.22)] lg:hidden"
       >
         <div className="grid grid-cols-5">
           {TABS.map(({ key, href, label, Icon }) => {
