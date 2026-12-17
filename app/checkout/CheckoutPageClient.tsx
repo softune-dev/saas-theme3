@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { CreditCard, ChevronRight } from "lucide-react";
 import { FreeDeliveryBar } from "@/components/cart/FreeDeliveryBar";
+import { DeliveryRates } from "@/components/checkout/DeliveryRates";
 import { SearchSelect } from "@/components/checkout/SearchSelect";
 import { DISTRICTS, thanasOf, zoneForDistrict } from "@/lib/bd-locations";
 import { useCart } from "@/components/cart/CartContext";
@@ -479,6 +480,8 @@ export function CheckoutPageClient({
                   </div>
                 </div>
               </section>
+
+              <DeliveryRates />
 
               {/* Payment Method — only what the merchant actually enabled in
                * Settings → Payments (see app/api/public.py's payment_methods).
