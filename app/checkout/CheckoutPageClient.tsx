@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { CreditCard, ChevronRight } from "lucide-react";
-import { FreeDeliveryNote } from "@/components/cart/FreeDeliveryNote";
+import { FreeDeliveryBar } from "@/components/cart/FreeDeliveryBar";
+import { SearchSelect } from "@/components/checkout/SearchSelect";
+import { DISTRICTS, thanasOf, zoneForDistrict } from "@/lib/bd-locations";
 import { useCart } from "@/components/cart/CartContext";
 import { formatTaka } from "@/lib/utils";
 import { ManualPaymentModal, type ManualWallet } from "@/components/checkout/ManualPaymentModal";
@@ -87,6 +89,9 @@ export function CheckoutPageClient({
     checkoutReadyMethods[0]?.provider ?? null,
   );
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [placeError, setPlaceError] = useState<{ district?: boolean; thana?: boolean }>({});
+  // Pre-ticked: shoppers are agreeing by placing the order, the link is there to read.
+  const [agreed, setAgreed] = useState(true);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [activeManualWallet, setActiveManualWallet] = useState<ManualWallet | null>(null);
   const {
@@ -112,12 +117,29 @@ export function CheckoutPageClient({
   const v2Ref = useRef<RecaptchaV2FallbackHandle>(null);
   const [formData, setFormData] = useState({
     phone: "",
-    firstName: "",
-    lastName: "",
+    fullName: "",
     address: "",
-    city: "",
-    zip: "",
+    district: "",
+    thana: "",
   });
+
+  // The delivery zone follows the district, so the shopper never picks
+  // "Inside / Outside Dhaka" by hand.
+  useEffect(() => {
+    if (!formData.district) return;
+    const zone = zoneForDistrict(formData.district, deliveryLocations);
+    if (zone && zone !== selectedDeliveryLocation) setDeliveryLocation(zone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the district or the store's zones change
+  }, [formData.district, deliveryLocations]);
+
+  const districtOptions = useMemo(
+    () => DISTRICTS.map((d) => ({ value: d.name, label: d.name, alt: d.bn })),
+    [],
+  );
+  const thanaOptions = useMemo(
+    () => thanasOf(formData.district).map((t) => ({ value: t.name, label: t.name, alt: t.bn })),
+    [formData.district],
+  );
 
   // Real per-product delivery pricing, admin-configured — see CartContext.
   // No location set (or nothing charged) means genuinely ৳0, not a
@@ -146,9 +168,9 @@ export function CheckoutPageClient({
     deliveryLocation: selectedDeliveryLocation,
     total: formatTaka(total),
     customer: {
-      name: `${formData.firstName} ${formData.lastName}`.trim(),
+      name: formData.fullName.trim(),
       phone: formData.phone ? `+880${formData.phone.replace(/\D/g, "")}` : "",
-      address: [formData.address, formData.city, formData.zip].filter(Boolean).join(", "),
+      address: [formData.address, formData.thana, formData.district].filter(Boolean).join(", "),
     },
     transactionId: limit?.transactionId,
   });
@@ -199,12 +221,16 @@ export function CheckoutPageClient({
           variant_key: resolveVariantCombination(i.product, i.selectedSize, i.selectedColor)?.key,
         })),
         customer: {
-          first_name: formData.firstName,
-          last_name: formData.lastName,
+          first_name: formData.fullName.trim(),
+          last_name: "",
           phone: `+880${formData.phone.replace(/\D/g, "")}`,
-          address: formData.address,
-          city: formData.city,
-          zip: formData.zip,
+          address: formData.address.trim(),
+          // One line every existing consumer (courier booking, dashboard,
+          // emails) already prints; district and thana also kept on their own.
+          city: `${formData.thana}, ${formData.district}`,
+          district: formData.district,
+          thana: formData.thana,
+          zip: "",
         },
         delivery_location: selectedDeliveryLocation,
         payment_method: paymentMethod as string,
@@ -251,6 +277,15 @@ export function CheckoutPageClient({
       return;
     }
     setPhoneError(null);
+    if (!formData.district || !formData.thana) {
+      setPlaceError({ district: !formData.district, thana: !formData.thana });
+      return;
+    }
+    setPlaceError({});
+    if (!agreed) {
+      setError("Please accept the terms and conditions to place your order.");
+      return;
+    }
 
     // WhatsApp ordering: no order is created, nothing is tracked and the cart
     // stays. window.open runs straight from the submit tap (no await before
@@ -334,159 +369,112 @@ export function CheckoutPageClient({
           <div className="min-w-0 lg:col-span-7 space-y-12">
             <form id="checkout-form" onSubmit={handleSubmit} className="space-y-10">
 
-              {/* Contact — phone only; BD mobile is the order contact channel. */}
+              {/* Delivery details — one block: who, how to reach them, where. */}
               <section className="text-left">
                 <h2 className="mb-5 text-sm font-semibold tracking-wide text-[var(--foreground)]">
-                  Phone number
-                </h2>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                    Mobile *
-                  </label>
-                  <div className="flex items-center gap-2 border border-stone-300 bg-stone-50 px-3 transition-colors focus-within:border-[var(--brand)] focus-within:bg-[var(--background)]">
-                    <span className="flex shrink-0 items-center gap-1.5 py-3.5 text-sm font-medium text-[var(--foreground)]">
-                      <span aria-hidden="true">🇧🇩</span>
-                      +880
-                    </span>
-                    <input
-                      type="tel"
-                      required
-                      inputMode="tel"
-                      placeholder="1XXXXXXXXX"
-                      value={formData.phone}
-                      onChange={(e) => {
-                        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
-                        setFormData({ ...formData, phone: digits });
-                        if (phoneError) setPhoneError(null);
-                      }}
-                      className="w-full min-w-0 flex-1 bg-transparent py-3.5 text-base text-[var(--foreground)] outline-none placeholder:text-stone-400"
-                    />
-                  </div>
-                  {phoneError ? (
-                    <p className="mt-2 text-xs text-red-600">{phoneError}</p>
-                  ) : (
-                    <p className="mt-2 text-xs text-stone-500">
-                      We&apos;ll use this number to confirm your order.
-                    </p>
-                  )}
-                </div>
-              </section>
-
-              {/* Shipping Address */}
-              <section className="text-left">
-                <h2 className="mb-5 text-sm font-semibold tracking-wide text-[var(--foreground)]">
-                  Shipping address
+                  Delivery details
                 </h2>
                 <div className="space-y-5">
-                  {deliveryLocations.length > 1 && (
-                    <div>
-                      <label className="mb-2 block text-xs font-medium text-stone-500">
-                        Delivery to
-                      </label>
-                      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                        {deliveryLocations.map((loc) => (
-                          <button
-                            key={loc}
-                            type="button"
-                            onClick={() => setDeliveryLocation(loc)}
-                            aria-pressed={selectedDeliveryLocation === loc}
-                            className={`w-full cursor-pointer border px-4 py-2.5 text-sm font-medium transition-colors sm:w-auto ${
-                              selectedDeliveryLocation === loc
-                                ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--background)]"
-                                : "border-stone-300 bg-stone-50 text-[var(--foreground)] hover:border-[var(--brand)]"
-                            }`}
-                          >
-                            {loc}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {deliveryLocations.length === 1 && (
-                    <div className="flex items-center justify-between border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
-                      <span className="text-xs font-medium text-stone-500">Delivery to</span>
-                      <span className="font-medium text-[var(--foreground)]">
-                        {deliveryLocations[0]}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                        First name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="First name"
-                        value={formData.firstName}
-                        onChange={(e) =>
-                          setFormData({ ...formData, firstName: e.target.value })
-                        }
-                        className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                        Last name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Last name"
-                        value={formData.lastName}
-                        onChange={(e) =>
-                          setFormData({ ...formData, lastName: e.target.value })
-                        }
-                        className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
-                      />
-                    </div>
-                  </div>
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                      Address *
+                      Full name *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="House, road, area"
-                      value={formData.address}
-                      onChange={(e) =>
-                        setFormData({ ...formData, address: e.target.value })
-                      }
+                      autoComplete="name"
+                      placeholder="Your full name"
+                      value={formData.fullName}
+                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
                     />
                   </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-stone-500">
+                      Phone number *
+                    </label>
+                    <div className="flex items-center gap-2 border border-stone-300 bg-stone-50 px-3 transition-colors focus-within:border-[var(--brand)] focus-within:bg-[var(--background)]">
+                      <span className="flex shrink-0 items-center gap-1.5 py-3.5 text-sm font-medium text-[var(--foreground)]">
+                        <span aria-hidden="true">🇧🇩</span>
+                        +880
+                      </span>
+                      <input
+                        type="tel"
+                        required
+                        inputMode="tel"
+                        autoComplete="tel-national"
+                        placeholder="1XXXXXXXXX"
+                        value={formData.phone}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                          setFormData({ ...formData, phone: digits });
+                          if (phoneError) setPhoneError(null);
+                        }}
+                        className="w-full min-w-0 flex-1 bg-transparent py-3.5 text-base text-[var(--foreground)] outline-none placeholder:text-stone-400"
+                      />
+                    </div>
+                    {phoneError ? (
+                      <p className="mt-2 text-xs text-red-600">{phoneError}</p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-stone-500">
+                      Delivery address *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoComplete="street-address"
+                      placeholder="House, road, area"
+                      value={formData.address}
+                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                      className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                        City *
+                        City / District *
                       </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="City"
-                        value={formData.city}
-                        onChange={(e) =>
-                          setFormData({ ...formData, city: e.target.value })
-                        }
-                        className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
+                      <SearchSelect
+                        ariaLabel="City or district"
+                        placeholder="Select district"
+                        value={formData.district}
+                        options={districtOptions}
+                        invalid={!!placeError.district}
+                        onChange={(v) => {
+                          setFormData({ ...formData, district: v, thana: "" });
+                          setPlaceError({});
+                        }}
+                        inputClassName="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
                       />
+                      {placeError.district ? (
+                        <p className="mt-2 text-xs text-red-600">Choose your city or district.</p>
+                      ) : null}
                     </div>
                     <div>
                       <label className="mb-1.5 block text-xs font-medium text-stone-500">
-                        Postal code (optional)
+                        Thana / Area *
                       </label>
-                      <input
-                        type="text"
-                        placeholder="Postal code"
-                        value={formData.zip}
-                        onChange={(e) =>
-                          setFormData({ ...formData, zip: e.target.value })
-                        }
-                        className="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
+                      <SearchSelect
+                        ariaLabel="Thana or area"
+                        placeholder={formData.district ? "Select thana / area" : "Choose district first"}
+                        value={formData.thana}
+                        options={thanaOptions}
+                        disabled={!formData.district}
+                        invalid={!!placeError.thana}
+                        onChange={(v) => {
+                          setFormData({ ...formData, thana: v });
+                          setPlaceError({});
+                        }}
+                        inputClassName="w-full border border-stone-300 bg-stone-50 px-3.5 py-3.5 text-base text-[var(--foreground)] outline-none transition-colors placeholder:text-stone-400 focus:border-[var(--brand)] focus:bg-[var(--background)]"
                       />
+                      {placeError.thana ? (
+                        <p className="mt-2 text-xs text-red-600">Choose your thana or area.</p>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -586,6 +574,7 @@ export function CheckoutPageClient({
                 <h2 className="text-[13px] uppercase tracking-[0.2em] mb-6 font-medium text-stone-500 text-left">
                   Order Summary
                 </h2>
+                <FreeDeliveryBar className="mb-2" />
 
                 {/* pt-3 gives the qty badge (offset -top-2 above each
                  * thumbnail) room to render without the first row's badge
@@ -644,12 +633,29 @@ export function CheckoutPageClient({
                     <span>Shipping</span>
                     <span>{formatTaka(deliveryCharge)}</span>
                   </div>
-                  <FreeDeliveryNote className="text-stone-500" />
                   <div className="flex justify-between font-semibold text-lg pt-3 border-t hairline text-[var(--foreground)]">
                     <span>Total</span>
                     <span className="text-[var(--foreground)] font-bold">{formatTaka(total)}</span>
                   </div>
                 </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs text-stone-600">
+                  <input
+                    type="checkbox"
+                    checked={agreed}
+                    onChange={(e) => {
+                      setAgreed(e.target.checked);
+                      if (e.target.checked) setError(null);
+                    }}
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+                  />
+                  <span>
+                    I agree to the{" "}
+                    <Link href="/terms" target="_blank" className="underline">
+                      terms and conditions
+                    </Link>
+                  </span>
+                </label>
 
                 {error ? (
                   <p className="text-xs text-red-600 pt-2">{error}</p>
@@ -821,8 +827,8 @@ export function CheckoutPageClient({
 
               <div className="text-center space-y-3 print-hidden">
                 <p className="text-xs text-[#1c1c1c]/60 leading-relaxed mb-4">
-                  Thank you for your purchase, {formData.firstName}.<br />
-                  Your order will be shipped to {formData.city} shortly.
+                  Thank you for your purchase, {formData.fullName.split(" ")[0]}.<br />
+                  Your order will be shipped to {formData.thana}, {formData.district} shortly.
                 </p>
                 <button
                   onClick={() => window.print()}
